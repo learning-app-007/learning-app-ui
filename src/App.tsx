@@ -1,4 +1,5 @@
 import './App.css'
+import { useEffect, useState } from 'react'
 
 const services = [
   'Content service',
@@ -6,7 +7,28 @@ const services = [
   'Recommendations',
 ]
 
+interface User {
+  id: number
+  name: string
+  interests: string[]
+  learning_goals: string[]
+}
+
 function App() {
+  const [user, setUser] = useState<User | null>(null)
+
+  useEffect(() => {
+    fetch('/api/users/me')
+      .then(response => {
+        if (!response.ok) {
+          throw new Error('Failed to fetch user')
+        }
+        return response.json()
+      })
+      .then(data => setUser(data))
+      .catch(error => console.error(error))
+  }, [])
+  
   return (
     <main className="app-shell">
       <header className="topbar">
@@ -14,6 +36,7 @@ function App() {
           <button className="button button-quiet" type="button">Log in</button>
           <button className="button button-primary" type="button">Create account</button>
         </nav>
+        <p>{user ? user.name : 'Loading user...'}</p>
       </header>
 
       <section className="service-grid" aria-label="Service placeholders">
