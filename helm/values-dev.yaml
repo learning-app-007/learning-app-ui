@@ -1,0 +1,9 @@
+replicaCount: 1
+
+image:
+  repository: learning-app-ui
+  tag: local
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP

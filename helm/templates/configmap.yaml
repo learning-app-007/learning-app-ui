@@ -7,11 +7,20 @@ metadata:
 data:
   default.conf: |
     server {
-      listen 80;
+      listen {{ .Values.containerPort }};
 
       location / {
         root /usr/share/nginx/html;
         index index.html;
         try_files $uri $uri/ /index.html;
+      }
+
+      location /api/users {
+        proxy_pass {{ .Values.backends.users }};
+      }
+
+      location = {{ .Values.health.path }} {
+        default_type application/json;
+        return 200 '{"status":"ok"}';
       }
     }

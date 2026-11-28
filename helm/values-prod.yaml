@@ -1,0 +1,7 @@
+replicaCount: 2
+
+image:
+  pullPolicy: IfNotPresent
+
+service:
+  type: LoadBalancer
