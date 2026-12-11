@@ -9,11 +9,75 @@
 }
 
 .topbar {
-  height: 88px;
+  min-height: 88px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.page-navigation {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  border-bottom: 1px solid var(--border);
+  gap: 4px;
+  margin-right: auto;
+}
+
+.page-navigation a {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.page-navigation a[aria-current] {
+  color: var(--accent-dark);
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+.page-heading {
+  margin: 48px 0 0;
+  color: var(--text-strong);
+  font-family: var(--serif);
+  font-weight: 500;
+}
+
+.profile-card {
+  max-width: 720px;
+  margin: 24px 0 48px;
+  padding: clamp(20px, 4vw, 32px);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.profile-card h2 {
+  margin: 0 0 24px;
+  font-family: var(--serif);
+  font-weight: 500;
+}
+
+.profile-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 20px;
+}
+
+.profile-details h3 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+
+.profile-details ul {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  line-height: 1.6;
+}
+
+.profile-details p {
+  margin: 0;
 }
 
 .account-actions {
@@ -57,39 +121,99 @@
   outline-offset: 3px;
 }
 
-.service-grid {
+.learning-page {
+  max-width: 720px;
   padding: 48px 0;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
 }
 
-.service-card {
-  min-height: 300px;
-  padding: 22px;
-  display: flex;
-  flex-direction: column;
+.learning-page .page-heading {
+  margin: 0 0 20px;
+}
+
+.learning-page > a + .page-heading {
+  margin-top: 20px;
+}
+
+.learning-page a {
+  color: var(--accent-dark);
+}
+
+.learning-page a:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.learning-page p {
+  line-height: 1.6;
+}
+
+.learning-card {
+  padding: 20px;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface);
 }
 
-.service-card h1 {
+.learning-card h2 {
   margin: 0;
-  color: var(--text-strong);
   font-family: var(--serif);
-  font-size: 24px;
+  font-size: 1.35rem;
   font-weight: 500;
-  letter-spacing: -0.5px;
 }
 
-.service-placeholder {
-  flex: 1;
-  min-height: 220px;
-  margin-top: 18px;
-  border: 1px dashed var(--border);
-  border-radius: 8px;
-  background: #fbfaf7;
+.learning-card p {
+  margin: 8px 0 0;
+}
+
+.learning-card > p:first-child {
+  margin: 0 0 12px;
+}
+
+.learning-card .learning-note {
+  color: var(--text-strong);
+  font-size: 0.875rem;
+}
+
+.learning-page .learning-action {
+  display: inline-flex;
+  align-items: center;
+  margin: 0 16px 8px 0;
+  color: #fff;
+  text-decoration: none;
+}
+
+.lesson-list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lesson-form {
+  margin-bottom: 12px;
+}
+
+.lesson-form summary {
+  cursor: pointer;
+}
+
+.lesson-form label {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0;
+}
+
+.lesson-form input,
+.lesson-form textarea,
+.learning-page select {
+  padding: 6px;
+  font: inherit;
+}
+
+.lesson-explanation {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 760px) {
@@ -98,15 +222,12 @@
   }
 
   .topbar {
-    height: 72px;
+    min-height: 72px;
+    padding: 8px 0;
   }
 
-  .service-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .service-card {
-    min-height: 280px;
+  .learning-page {
+    padding-top: 32px;
   }
 }
 

@@ -13,7 +13,10 @@ export default defineConfig({
         changeOrigin: true,
       },
 
-      // Content service (TODO)
+      '/api/content': {
+        target: 'http://127.0.0.1:8001',
+        changeOrigin: true,
+      },
 
       // Progress service (TODO)
 
