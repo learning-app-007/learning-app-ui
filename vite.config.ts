@@ -23,7 +23,10 @@ export default defineConfig({
         changeOrigin: true,
       },
 
-      // Recommendations service (TODO)
+      '/api/recommendations': {
+        target: 'http://127.0.0.1:8003',
+        changeOrigin: true,
+      },
     },
   },
 })

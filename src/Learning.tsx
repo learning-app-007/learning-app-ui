@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { LessonForm } from './LessonForm'
 /*
- * Home uses the Content API catalog to show progress and the next unfinished lesson.
+ * Home shows progress and the recommendation produced from the latest completion.
  * Explore uses the same catalog for filtering. Opening a lesson fetches its full details.
  * Progress stores completions for the current user by lesson ID.
  */
@@ -24,6 +24,12 @@ type ContentRequest =
 
 interface Completion {
   lesson_id: string
+}
+
+interface Recommendation {
+  lesson_id: string
+  based_on_lesson_id: string
+  reason: string
 }
 
 const lessonsUrl = '/api/content/lessons'
@@ -182,7 +188,7 @@ export function Learning({ page, lessonId, userId, userUnavailable }: {
           {progressMessage}
           {isHome ? (
             completed === null ? <p><a href="/explore">Explore lessons</a></p>
-              : <LearningProgress lessons={request.lessons} completed={completed} />
+              : <LearningProgress key={userId} lessons={request.lessons} completed={completed} userId={userId} />
           ) : <LessonCatalog lessons={request.lessons} completed={completed ?? []} />}
         </>
       )}
@@ -191,18 +197,60 @@ export function Learning({ page, lessonId, userId, userUnavailable }: {
   )
 }
 
-function LearningProgress({ lessons, completed }: { lessons: LessonSummary[]; completed: string[] }) {
-  const remaining = lessons.filter(lesson => !completed.includes(lesson.id))
-  const count = lessons.length - remaining.length
-  const next = remaining[0]
+function LearningProgress({ lessons, completed, userId }: {
+  lessons: LessonSummary[]
+  completed: string[]
+  userId?: number
+}) {
+  const [recommendation, setRecommendation] = useState<Recommendation | null>(null)
+  const latestLessonId = completed[0]
+  const count = lessons.filter(lesson => completed.includes(lesson.id)).length
+
+  useEffect(() => {
+    if (userId === undefined || !latestLessonId) return
+    const controller = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let attempts = 0
+
+    async function loadRecommendation() {
+      attempts += 1
+      try {
+        const response = await fetch(`/api/recommendations?user_id=${userId}`, { signal: controller.signal })
+        if (response.status === 200) {
+          const result: Recommendation = await response.json()
+          if (!controller.signal.aborted && result.based_on_lesson_id === latestLessonId) {
+            setRecommendation(result)
+            return
+          }
+        }
+      } catch {
+        // The recommendation can arrive after Home has loaded.
+      }
+      if (!controller.signal.aborted && attempts < 15) timer = setTimeout(loadRecommendation, 1000)
+    }
+
+    void loadRecommendation()
+    return () => {
+      controller.abort()
+      clearTimeout(timer)
+    }
+  }, [latestLessonId, userId])
+
+  const next = recommendation?.based_on_lesson_id === latestLessonId && recommendation
+    ? lessons.find(lesson => lesson.id === recommendation.lesson_id && !completed.includes(lesson.id))
+    : undefined
 
   return (
     <div className="learning-card">
       <p>{lessons.length ? `${count} of ${lessons.length} lessons completed` : 'No lessons available yet.'}</p>
-      {count > 0 && next && (
-        <a className="button button-primary learning-action" href={`/explore/${next.id}`}>Continue learning</a>
+      {next && (
+        <div>
+          <p>Next lesson picked from last completion</p>
+          <a className="button button-primary learning-action" href={`/explore/${next.id}`}>{next.title}</a>
+          <p className="learning-note">{recommendation?.reason}</p>
+        </div>
       )}
-      <a href="/explore">{count === 0 && next ? 'Find your first lesson' : 'Explore lessons'}</a>
+      <a href="/explore">{count === 0 && lessons.length > 0 ? 'Find your first lesson' : 'Explore lessons'}</a>
     </div>
   )
 }
