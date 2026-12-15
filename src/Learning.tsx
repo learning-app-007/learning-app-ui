@@ -3,11 +3,11 @@ import { LessonForm } from './LessonForm'
 /*
  * Home uses the Content API catalog to show progress and the next unfinished lesson.
  * Explore uses the same catalog for filtering. Opening a lesson fetches its full details.
- * Completion is stored by lesson slug in this browser, independently of the catalog.
+ * Progress stores completions for the current user by lesson ID.
  */
 
 interface LessonSummary {
-  slug: string
+  id: string
   title: string
   url: string | null
   tags: string[]
@@ -22,24 +22,31 @@ type ContentRequest =
   | { status: 'catalog'; lessons: LessonSummary[] }
   | { status: 'lesson'; lesson: Lesson }
 
-const lessonsUrl = '/api/content/lessons'
-const progressKey = 'learning-app.completed-lessons'
-
-function readProgress(): string[] {
-  // Start with an empty list if stored progress is unreadable or has the wrong format.
-  try {
-    const stored: unknown = JSON.parse(localStorage.getItem(progressKey) ?? '[]')
-    return Array.isArray(stored) ? stored.filter(slug => typeof slug === 'string') : []
-  } catch {
-    return []
-  }
+interface Completion {
+  lesson_id: string
 }
 
-export function Learning({ page, slug }: { page: 'home' | 'explore'; slug?: string }) {
+const lessonsUrl = '/api/content/lessons'
+const progressUrl = '/api/progress/completions'
+
+export function Learning({ page, lessonId, userId, userUnavailable }: {
+  page: 'home' | 'explore'
+  lessonId?: string
+  userId?: number
+  userUnavailable: boolean
+}) {
   const [request, setRequest] = useState<ContentRequest>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
-  const [completed, setCompleted] = useState(readProgress)
-  const [storageError, setStorageError] = useState(false)
+  const [completed, setCompleted] = useState<string[] | null>(null)
+  const [progressError, setProgressError] = useState(false)
+  const [progressAttempt, setProgressAttempt] = useState(0)
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'pending' | 'error'>('idle')
+
+  function retryProgress() {
+    setCompleted(null)
+    setProgressError(false)
+    setProgressAttempt(attempt => attempt + 1)
+  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -47,17 +54,20 @@ export function Learning({ page, slug }: { page: 'home' | 'explore'; slug?: stri
     async function loadContent() {
       // Fetch the full lesson only on its detail page.
       try {
-        const url = slug ? `${lessonsUrl}/${encodeURIComponent(slug)}` : lessonsUrl
+        const url = lessonId ? `${lessonsUrl}/${encodeURIComponent(lessonId)}` : lessonsUrl
         const response = await fetch(url, { signal: controller.signal })
-        if (slug && response.status === 404) {
+        if (lessonId && response.status === 404) {
           setRequest({ status: 'missing' })
           return
         }
         if (!response.ok) throw new Error('Failed to fetch lessons')
 
-        const data = await response.json()
-        if (!controller.signal.aborted) {
-          setRequest(slug ? { status: 'lesson', lesson: data } : { status: 'catalog', lessons: data })
+        if (lessonId) {
+          const lesson: Lesson = await response.json()
+          if (!controller.signal.aborted) setRequest({ status: 'lesson', lesson })
+        } else {
+          const lessons: LessonSummary[] = await response.json()
+          if (!controller.signal.aborted) setRequest({ status: 'catalog', lessons })
         }
       } catch {
         if (!controller.signal.aborted) setRequest({ status: 'error' })
@@ -66,52 +76,92 @@ export function Learning({ page, slug }: { page: 'home' | 'explore'; slug?: stri
 
     void loadContent()
     return () => controller.abort()
-  }, [slug, attempt])
+  }, [lessonId, attempt])
 
   useEffect(() => {
-    const refreshProgress = () => setCompleted(readProgress())
-    window.addEventListener('pageshow', refreshProgress)
-    window.addEventListener('storage', refreshProgress)
-    return () => {
-      window.removeEventListener('pageshow', refreshProgress)
-      window.removeEventListener('storage', refreshProgress)
-    }
-  }, [])
+    if (userId === undefined) return
+    const controller = new AbortController()
 
-  function completeLesson(lessonSlug: string) {
-    // Include any completions already saved by another tab.
-    const updated = [...new Set([...readProgress(), lessonSlug])]
+    async function loadProgress() {
+      try {
+        const response = await fetch(`${progressUrl}?user_id=${userId}`, { signal: controller.signal })
+        if (!response.ok) throw new Error('Failed to fetch progress')
+        const completions: Completion[] = await response.json()
+        if (!controller.signal.aborted) setCompleted(completions.map(item => item.lesson_id))
+      } catch {
+        if (!controller.signal.aborted) setProgressError(true)
+      }
+    }
+
+    // Refresh when Back restores this page from the browser cache.
+    const refreshProgress = (event: PageTransitionEvent) => {
+      if (event.persisted) retryProgress()
+    }
+    void loadProgress()
+    window.addEventListener('pageshow', refreshProgress)
+    return () => {
+      controller.abort()
+      window.removeEventListener('pageshow', refreshProgress)
+    }
+  }, [userId, progressAttempt])
+
+  async function completeLesson(id: string) {
+    if (userId === undefined || saveStatus === 'saving') return
+    setSaveStatus('saving')
     try {
-      localStorage.setItem(progressKey, JSON.stringify(updated))
-      setCompleted(updated)
-      setStorageError(false)
+      const response = await fetch(progressUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_id: userId, lesson_id: id }),
+      })
+      if (response.status === 503) {
+        setSaveStatus('pending')
+        return
+      }
+      if (!response.ok) throw new Error('Failed to save progress')
+      const completion: Completion = await response.json()
+      setCompleted(current => [...new Set([...(current ?? []), completion.lesson_id])])
+      setSaveStatus('idle')
     } catch {
-      setStorageError(true)
+      setSaveStatus('error')
     }
   }
 
+  const progressMessage = userUnavailable ? (
+    <p role="alert">Could not load your profile. <a href="/profile">Open Profile</a> to try again.</p>
+  ) : progressError ? (
+    <>
+      <p role="alert">Could not load your progress.</p>
+      <button className="button button-quiet" type="button" onClick={retryProgress}>Retry progress</button>
+    </>
+  ) : completed === null ? <p role="status">Loading progress…</p> : null
+
   if (request.status === 'lesson') {
     const { lesson } = request
+    const showCompletion = completed?.includes(lesson.id) && saveStatus === 'idle'
     return (
       <article className="learning-page">
         <a href="/explore">Back to Explore</a>
         <h1 className="page-heading">{lesson.title}</h1>
         {lesson.explanation && <p className="lesson-explanation">{lesson.explanation}</p>}
         {lesson.url && <p><a href={lesson.url} target="_blank" rel="noopener noreferrer">Open resource</a></p>}
-        {completed.includes(lesson.slug) ? (
+        {progressMessage}
+        {showCompletion && (
           <p role="status">Lesson completed</p>
-        ) : (
-          <button className="button button-primary" type="button" onClick={() => completeLesson(lesson.slug)}>
-            Mark as complete
+        )}
+        {completed !== null && !showCompletion && (
+          <button className="button button-primary" type="button" disabled={saveStatus === 'saving'} onClick={() => completeLesson(lesson.id)}>
+            {saveStatus === 'saving' ? 'Saving…' : saveStatus === 'pending' ? 'Retry publication' : 'Mark as complete'}
           </button>
         )}
-        {storageError && <p role="alert">Could not save your progress in this browser.</p>}
+        {saveStatus === 'pending' && <p role="alert">Completion saved. Retry to publish the event.</p>}
+        {saveStatus === 'error' && <p role="alert">Could not save your progress. Try again.</p>}
       </article>
     )
   }
 
   const isHome = page === 'home'
-  const heading = isHome ? 'Your learning' : slug ? 'Lesson' : 'Explore'
+  const heading = isHome ? 'Your learning' : lessonId ? 'Lesson' : 'Explore'
 
   return (
     <section className="learning-page">
@@ -127,18 +177,22 @@ export function Learning({ page, slug }: { page: 'home' | 'explore'; slug?: stri
           }}>Try again</button>
         </>
       )}
-      {request.status === 'catalog' && (isHome ? (
-        <LearningProgress lessons={request.lessons} completed={completed} />
-      ) : (
-        <LessonCatalog lessons={request.lessons} completed={completed} />
-      ))}
-      {slug && <p><a href="/explore">Back to Explore</a></p>}
+      {request.status === 'catalog' && (
+        <>
+          {progressMessage}
+          {isHome ? (
+            completed === null ? <p><a href="/explore">Explore lessons</a></p>
+              : <LearningProgress lessons={request.lessons} completed={completed} />
+          ) : <LessonCatalog lessons={request.lessons} completed={completed ?? []} />}
+        </>
+      )}
+      {lessonId && <p><a href="/explore">Back to Explore</a></p>}
     </section>
   )
 }
 
 function LearningProgress({ lessons, completed }: { lessons: LessonSummary[]; completed: string[] }) {
-  const remaining = lessons.filter(lesson => !completed.includes(lesson.slug))
+  const remaining = lessons.filter(lesson => !completed.includes(lesson.id))
   const count = lessons.length - remaining.length
   const next = remaining[0]
 
@@ -146,10 +200,9 @@ function LearningProgress({ lessons, completed }: { lessons: LessonSummary[]; co
     <div className="learning-card">
       <p>{lessons.length ? `${count} of ${lessons.length} lessons completed` : 'No lessons available yet.'}</p>
       {count > 0 && next && (
-        <a className="button button-primary learning-action" href={`/explore/${next.slug}`}>Continue learning</a>
+        <a className="button button-primary learning-action" href={`/explore/${next.id}`}>Continue learning</a>
       )}
       <a href="/explore">{count === 0 && next ? 'Find your first lesson' : 'Explore lessons'}</a>
-      <p className="learning-note">Progress is saved in this browser.</p>
     </div>
   )
 }
@@ -174,11 +227,11 @@ function LessonCatalog({ lessons, completed }: { lessons: LessonSummary[]; compl
       {visible.length === 0 && <p>No lessons available yet.</p>}
       <ul className="lesson-list">
         {visible.map(lesson => (
-          <li className="learning-card" key={lesson.slug}>
-            <h2><a href={`/explore/${lesson.slug}`}>{lesson.title}</a></h2>
+          <li className="learning-card" key={lesson.id}>
+            <h2><a href={`/explore/${lesson.id}`}>{lesson.title}</a></h2>
             {lesson.url && <p className="learning-note">{new URL(lesson.url).hostname}</p>}
             {lesson.tags.length > 0 && <p className="learning-note">{lesson.tags.map(tag => `#${tag}`).join(' ')}</p>}
-            {completed.includes(lesson.slug) && <p className="learning-note">Completed</p>}
+            {completed.includes(lesson.id) && <p className="learning-note">Completed</p>}
           </li>
         ))}
       </ul>

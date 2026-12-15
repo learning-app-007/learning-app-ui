@@ -64,7 +64,9 @@ function App() {
   const [profile, setProfile] = useState<ProfileRequest>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const path = window.location.pathname.replace(/\/+$/, '') || '/'
-  const lessonSlug = path.match(/^\/explore\/([a-z0-9-]+)$/)?.[1]
+  const lessonId = path.match(/^\/explore\/([a-z0-9-]+)$/)?.[1]
+  const userId = profile.status === 'ready' ? profile.user.id : undefined
+  const userUnavailable = profile.status === 'error'
 
   useEffect(() => {
     const controller = new AbortController()
@@ -104,7 +106,7 @@ function App() {
               key={page.path}
               className="button button-quiet"
               href={page.path}
-              aria-current={page.path === path ? 'page' : page.path === '/explore' && lessonSlug ? 'location' : undefined}
+              aria-current={page.path === path ? 'page' : page.path === '/explore' && lessonId ? 'location' : undefined}
             >
               {page.label}
             </a>
@@ -119,11 +121,11 @@ function App() {
       </header>
 
       {path === '/' ? (
-        <Learning page="home" />
+        <Learning page="home" userId={userId} userUnavailable={userUnavailable} />
       ) : path === '/profile' ? (
         <Profile request={profile} retry={retryProfile} />
-      ) : path === '/explore' || lessonSlug ? (
-        <Learning page="explore" slug={lessonSlug} />
+      ) : path === '/explore' || lessonId ? (
+        <Learning page="explore" lessonId={lessonId} userId={userId} userUnavailable={userUnavailable} />
       ) : (
         <h1 className="page-heading">Page not found</h1>
       )}

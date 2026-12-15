@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 /*
  * Explore uses this form to create a lesson with a link, an explanation, or both.
  * The form checks the required fields, and the Content API validates and saves the lesson.
- * After saving, the form uses the slug returned by the API to open the new lesson.
+ * After saving, the form uses the returned lesson ID to open the new lesson.
  */
 
 export function LessonForm({ action, tags }: { action: string; tags: string[] }) {
@@ -36,8 +36,8 @@ export function LessonForm({ action, tags }: { action: string; tags: string[] })
         setError(response.status === 422 ? 'Check the title and use an HTTP or HTTPS link.' : 'Could not save your lesson. Try again.')
         return
       }
-      const { slug }: { slug: string } = await response.json()
-      window.location.assign(`/explore/${slug}`)
+      const { id }: { id: string } = await response.json()
+      window.location.assign(`/explore/${id}`)
     } catch {
       setError('Could not save your lesson. Try again.')
     } finally {
